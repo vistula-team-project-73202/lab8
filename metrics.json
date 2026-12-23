@@ -1,52 +1,64 @@
 {
   "backend": "qnnpack",
-  "smoke_test": false,
+  "dataset": "FashionMNIST",
   "variants": {
     "baseline": {
-      "accuracy": 70.0,
-      "latency_ms": 0.2436250215396285,
-      "size_mb": 2.183501,
-      "gzip_mb": 2.028814
+      "accuracy": 92.2,
+      "latency_ms": 0.2460419782437384,
+      "size_mb": 3.947141,
+      "gzip_mb": 3.66595
     },
     "pruned": {
-      "accuracy": 73.03,
-      "latency_ms": 0.17897947691380978,
-      "size_mb": 2.183565,
-      "gzip_mb": 1.186064
+      "accuracy": 92.56,
+      "latency_ms": 0.24972896790131927,
+      "size_mb": 3.947141,
+      "gzip_mb": 0.677966
     },
     "distilled": {
-      "accuracy": 67.7,
-      "latency_ms": 0.10912498692050576,
-      "size_mb": 1.077709,
-      "gzip_mb": 0.999484
+      "accuracy": 89.91,
+      "latency_ms": 0.14222899335436523,
+      "size_mb": 0.397381,
+      "gzip_mb": 0.367795
     },
     "dynamic_quant": {
-      "accuracy": 70.05,
-      "latency_ms": 0.3246460109949112,
-      "size_mb": 0.608127,
-      "gzip_mb": 0.471225
+      "accuracy": 92.23,
+      "latency_ms": 0.34660400706343353,
+      "size_mb": 1.271289,
+      "gzip_mb": 0.998291
     },
     "static_quant": {
-      "accuracy": 69.94,
-      "latency_ms": 0.285396003164351,
-      "size_mb": 0.552551,
-      "gzip_mb": 0.415939
+      "accuracy": 92.25,
+      "latency_ms": 0.4059375205542892,
+      "size_mb": 0.996763,
+      "gzip_mb": 0.727841
     },
     "pruned+quant": {
-      "accuracy": 72.86,
-      "latency_ms": 0.28466651565395296,
-      "size_mb": 0.552551,
-      "gzip_mb": 0.295735
+      "accuracy": 92.6,
+      "latency_ms": 0.40810403879731894,
+      "size_mb": 0.996763,
+      "gzip_mb": 0.173567
     },
     "distilled+quant": {
-      "accuracy": 67.68,
-      "latency_ms": 0.16004196368157864,
-      "size_mb": 0.275943,
-      "gzip_mb": 0.208089
+      "accuracy": 90.11,
+      "latency_ms": 0.15883398009464145,
+      "size_mb": 0.107099,
+      "gzip_mb": 0.075577
+    },
+    "structured": {
+      "accuracy": 91.81,
+      "latency_ms": 0.13591698370873928,
+      "size_mb": 1.900165,
+      "gzip_mb": 1.767297
+    },
+    "structured+quant": {
+      "accuracy": 91.75,
+      "latency_ms": 0.21479098359122872,
+      "size_mb": 0.484699,
+      "gzip_mb": 0.36586
     }
   },
   "onnx": {
-    "max_diff": 7.152557373046875e-06,
-    "latency_ms": 0.17616600962355733
+    "max_diff": 1.1444091796875e-05,
+    "latency_ms": 0.2604789915494621
   }
 }

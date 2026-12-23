@@ -1,9 +1,9 @@
-"""Lab 8: Quantization and export.
+"""Lab 8: Quantization and export, using the Lab 7 models (FashionMNIST).
 
-Quick test (random data, numbers are meaningless):  python lab8.py --smoke
-Real run (downloads CIFAR-10):                      python lab8.py
+Run from the lab8 folder:   python lab8.py
 """
-import argparse, copy, gzip, io, json, platform, random, time, warnings
+import copy, gzip, io, json, platform, random, time, warnings
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -13,7 +13,6 @@ import onnxruntime as ort
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import torch.nn.utils.prune as prune
 import torchvision
 import torchvision.transforms as T
 from torch.ao.quantization import get_default_qconfig_mapping, quantize_dynamic
@@ -22,57 +21,35 @@ from torch.utils.data import DataLoader, Subset
 
 warnings.filterwarnings("ignore")
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--smoke", action="store_true")
-parser.add_argument("--epochs", type=int, default=5)
-args = parser.parse_args()
 torch.manual_seed(0); random.seed(0); np.random.seed(0)
 torch.set_num_threads(1)  # fairer latency comparison
+LAB7 = Path("../lab7")
 
 
-# ---------- Model: replace with YOUR model from earlier labs ----------
-def make_model(width=32):
-    w = width
-    return nn.Sequential(
-        nn.Conv2d(3, w, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
-        nn.Conv2d(w, 2 * w, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
-        nn.Flatten(), nn.Linear(2 * w * 8 * 8, 128), nn.ReLU(), nn.Linear(128, 10))
+# ---------- Models from Lab 7 (same layers as baseline.py / distill.py) ----------
+def make_model(c=(32, 64, 128), hidden=768):
+    def block(i, o):
+        return nn.Sequential(nn.Conv2d(i, o, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2))
+    return nn.Sequential(block(1, c[0]), block(c[0], c[1]), block(c[1], c[2]), nn.Flatten(),
+                         nn.Linear(c[2] * 9, hidden), nn.ReLU(), nn.Linear(hidden, 10))
+
+
+def load(name):
+    state = torch.load(LAB7 / name, map_location="cpu")
+    widths = [state[f"{i}.0.weight"].shape[0] for i in range(3)]
+    model = make_model(widths, state["4.weight"].shape[0])
+    model.load_state_dict(state)
+    return model.eval()
 
 
 # ---------- Data ----------
-tf = T.Compose([T.ToTensor(), T.Normalize((0.5,) * 3, (0.5,) * 3)])
-if args.smoke:
-    train_set = torchvision.datasets.FakeData(600, (3, 32, 32), 10, tf)
-    test_set = torchvision.datasets.FakeData(200, (3, 32, 32), 10, tf, random_offset=1000)
-    args.epochs = 1
-else:
-    train_set = torchvision.datasets.CIFAR10("data", True, tf, download=True)
-    test_set = torchvision.datasets.CIFAR10("data", False, tf, download=True)
-train_dl = DataLoader(train_set, 128, shuffle=True)
+tf = T.ToTensor()  # same preprocessing as Lab 7
+train_set = torchvision.datasets.FashionMNIST(LAB7 / "data", train=True, transform=tf, download=True)
+test_set = torchvision.datasets.FashionMNIST(LAB7 / "data", train=False, transform=tf, download=True)
 test_dl = DataLoader(test_set, 256)
 calib_idx = random.sample(range(len(train_set)), 500)  # Task 3
 calib_dl = DataLoader(Subset(train_set, calib_idx), 50)
-example = torch.randn(1, 3, 32, 32)
-
-
-def train(model, epochs, lr=1e-3, teacher=None, after_step=None):
-    opt = torch.optim.Adam(model.parameters(), lr)
-    model.train()
-    for ep in range(epochs):
-        for x, y in train_dl:
-            out = model(x)
-            loss = F.cross_entropy(out, y)
-            if teacher is not None:  # knowledge distillation
-                T_ = 4.0
-                with torch.no_grad():
-                    t = teacher(x)
-                kd = F.kl_div(F.log_softmax(out / T_, 1), F.softmax(t / T_, 1),
-                              reduction="batchmean") * T_ * T_
-                loss = 0.5 * loss + 0.5 * kd
-            opt.zero_grad(); loss.backward(); opt.step()
-            if after_step: after_step()
-        print(f"  epoch {ep + 1}/{epochs}, last loss {loss.item():.3f}")
-    return model.eval()
+example = torch.randn(1, 1, 28, 28)
 
 
 # ---------- Task 1: manual quantization ----------
@@ -88,7 +65,7 @@ def fake_quant(W, bits, per_channel):
 
 
 def manual_quantization(model):
-    W = model[0].weight.detach()
+    W = model[0][0].weight.detach()  # first conv layer
     print("\nTask 1: tensor shape", tuple(W.shape))
     print("bits | per-tensor MSE | per-channel MSE")
     for bits in (8, 4, 2):
@@ -148,23 +125,12 @@ def static_quant(model):   # Task 3: Conv and Linear get quantized
 
 
 # ---------- Run ----------
-print("\nTraining baseline")
-baseline = train(make_model(), args.epochs)
-torch.save(baseline.state_dict(), "baseline.pt")
+baseline = load("baseline.pt")
+pruned = load("global90.pt")          # 90% of weights set to zero
+structured = load("structured50.pt")  # whole filters removed
+student = load("student_kd.pt")       # distilled
+
 manual_quantization(baseline)
-
-print("\nPruning 50% of weights, then fine-tuning")
-pruned = copy.deepcopy(baseline)
-layers = [m for m in pruned if isinstance(m, (nn.Conv2d, nn.Linear))]
-for m in layers:
-    prune.l1_unstructured(m, "weight", amount=0.5)
-train(pruned, 1 if args.smoke else 2, lr=3e-4)
-for m in layers:
-    prune.remove(m, "weight")  # make the zeros permanent
-
-print("\nDistilling into a smaller student")
-student = train(make_model(width=16), args.epochs, teacher=baseline)
-
 print()
 evaluate("baseline", baseline)
 evaluate("pruned", pruned)
@@ -173,6 +139,8 @@ evaluate("dynamic_quant", dynamic_quant(baseline))
 evaluate("static_quant", static_quant(baseline))
 evaluate("pruned+quant", static_quant(pruned))
 evaluate("distilled+quant", static_quant(student))
+evaluate("structured", structured)          # extra rows
+evaluate("structured+quant", static_quant(structured))
 
 # ---------- Task 4: ONNX ----------
 torch.onnx.export(baseline, (example,), "baseline.onnx", dynamo=False,
@@ -204,6 +172,6 @@ axes[1].legend()
 fig.tight_layout(); fig.savefig("tradeoffs.png", dpi=150)
 
 with open("metrics.json", "w") as f:
-    json.dump(dict(backend=backend, smoke_test=args.smoke, variants=results,
+    json.dump(dict(backend=backend, dataset="FashionMNIST", variants=results,
                    onnx=dict(max_diff=diff, latency_ms=onnx_ms)), f, indent=2)
-print("\nSaved baseline.pt, baseline.onnx, tradeoffs.png, metrics.json")
+print("\nSaved baseline.onnx, tradeoffs.png, metrics.json")
