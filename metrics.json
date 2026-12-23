@@ -1,0 +1,52 @@
+{
+  "backend": "qnnpack",
+  "smoke_test": false,
+  "variants": {
+    "baseline": {
+      "accuracy": 70.0,
+      "latency_ms": 0.2436250215396285,
+      "size_mb": 2.183501,
+      "gzip_mb": 2.028814
+    },
+    "pruned": {
+      "accuracy": 73.03,
+      "latency_ms": 0.17897947691380978,
+      "size_mb": 2.183565,
+      "gzip_mb": 1.186064
+    },
+    "distilled": {
+      "accuracy": 67.7,
+      "latency_ms": 0.10912498692050576,
+      "size_mb": 1.077709,
+      "gzip_mb": 0.999484
+    },
+    "dynamic_quant": {
+      "accuracy": 70.05,
+      "latency_ms": 0.3246460109949112,
+      "size_mb": 0.608127,
+      "gzip_mb": 0.471225
+    },
+    "static_quant": {
+      "accuracy": 69.94,
+      "latency_ms": 0.285396003164351,
+      "size_mb": 0.552551,
+      "gzip_mb": 0.415939
+    },
+    "pruned+quant": {
+      "accuracy": 72.86,
+      "latency_ms": 0.28466651565395296,
+      "size_mb": 0.552551,
+      "gzip_mb": 0.295735
+    },
+    "distilled+quant": {
+      "accuracy": 67.68,
+      "latency_ms": 0.16004196368157864,
+      "size_mb": 0.275943,
+      "gzip_mb": 0.208089
+    }
+  },
+  "onnx": {
+    "max_diff": 7.152557373046875e-06,
+    "latency_ms": 0.17616600962355733
+  }
+}
